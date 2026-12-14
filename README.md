@@ -126,6 +126,12 @@ npm install
 npm run dev
 ```
 
+(Optional) Terminal 4 for Webhook/API Testing via ngrok:*
+```bash
+cd server
+ngrok http 5000
+```
+
 ## Detailed Technical Architecture & Workflow Specifications
 
 The following sections provide a deep dive into the technical architecture and end-to-end workflows of the two primary subsystems of CaseCounsel (formerly NyayaConnect): the AI Document Summarizer and the Lawyer Booking Engine.

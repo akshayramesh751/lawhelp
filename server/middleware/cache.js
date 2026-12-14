@@ -1,46 +1,44 @@
-const { redisClient } = require('../utils/redis');
+const { redis } = require('../lib/redis');
 
-// Middleware to cache Redis requests
-const cacheMiddleware = (req, res, next) => {
+// Middleware to cache GET requests using Upstash Redis
+const cacheMiddleware = async (req, res, next) => {
   // Only cache GET requests
   if (req.method !== 'GET') {
+    return next();
+  }
+
+  if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
     return next();
   }
 
   // Create a unique key based on the URL and query parameters
   const key = `cache:${req.originalUrl}`;
 
-  // Check if Redis is connected
-  if (!redisClient.isReady) {
-    return next(); // Fallback if Redis is down
-  }
+  try {
+    const cachedData = await redis.get(key);
+    if (cachedData !== null && cachedData !== undefined) {
+      console.log(`[REDIS] CACHE HIT: ${key}`);
+      return res.json(cachedData);
+    }
 
-  redisClient.get(key)
-    .then((cachedData) => {
-      if (cachedData) {
-        // Return cached response instantly
-        console.log(`[REDIS] CACHE HIT: ${key}`);
-        return res.json(JSON.parse(cachedData));
-      } else {
-        // Not in cache, proceed and intercept the response
-        console.log(`[REDIS] CACHE MISS: ${key}`);
-        
-        // Wrap res.json to store the response in Redis before sending
-        const originalJson = res.json.bind(res);
-        res.json = (body) => {
-          // Cache the response for 3600 seconds (1 hour)
-          redisClient.setEx(key, 3600, JSON.stringify(body))
-            .catch(err => console.error('Redis Set Error:', err));
-            
-          originalJson(body);
-        };
-        next();
+    console.log(`[REDIS] CACHE MISS: ${key}`);
+
+    // Wrap res.json to store successful responses in Redis before sending
+    const originalJson = res.json.bind(res);
+    res.json = (body) => {
+      if (res.statusCode >= 200 && res.statusCode < 300) {
+        // Cache the response for 3600 seconds (1 hour); @upstash/redis handles JSON serialization automatically
+        redis.set(key, body, { ex: 3600 })
+          .catch((err) => console.error('Redis Set Error:', err));
       }
-    })
-    .catch((err) => {
-      console.error('Redis Get Error:', err);
-      next(); // Continue on error
-    });
+      return originalJson(body);
+    };
+
+    next();
+  } catch (err) {
+    console.error('Redis Get Error:', err);
+    next(); // Continue on error
+  }
 };
 
 module.exports = cacheMiddleware;

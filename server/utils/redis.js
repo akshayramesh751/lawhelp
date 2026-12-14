@@ -1,26 +1,17 @@
-const redis = require('redis');
-const dotenv = require('dotenv');
+const { redis } = require('../lib/redis');
 
-dotenv.config();
-
-// Initialize Redis Client
-const redisClient = redis.createClient({
-  url: process.env.REDIS_URL || 'redis://localhost:6379'
-});
-
-redisClient.on('error', (err) => console.error('Redis Client Error', err));
-redisClient.on('connect', () => console.log('Connected to Redis nicely!'));
-
-// Wrap the connect process so we can await it
+// Verify Upstash Redis connectivity on startup (REST client is stateless; no persistent TCP socket needed)
 const connectRedis = async () => {
   try {
-    await redisClient.connect();
+    const pong = await redis.ping();
+    console.log(`Connected to Upstash Redis (${pong})`);
   } catch (error) {
-    console.error('Initial Redis connection failed (is Redis running?):', error);
+    console.error('Initial Upstash Redis check failed:', error);
   }
 };
 
 module.exports = {
-  redisClient,
+  redis,
+  redisClient: redis,
   connectRedis
 };
